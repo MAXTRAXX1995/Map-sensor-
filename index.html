@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0e1116">
+<title>MAP-begrenzer</title>
+<style>
+:root{--bg:#0e1116;--paneel:#171c24;--lijn:#262d38;--ink:#eef2f6;--zacht:#8a95a5;--in:#0a8cff;--uit:#00c46a;--grens:#ffb400;--rood:#ff3b30}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+main{max-width:640px;margin:0 auto;padding:16px 16px 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:28px;line-height:1.1;margin:0}
+.pil{padding:6px 12px;border-radius:99px;font-size:14px;font-weight:600;background:var(--lijn);color:var(--zacht)}
+.pil.ok{background:#073d24;color:#5ff0a4}.pil.op{background:#4a3400;color:#ffd36b}.pil.fout{background:#4a0f0c;color:#ff8a82}
+section{background:var(--paneel);border-radius:16px;padding:16px;margin-top:14px}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.lbl{font-size:14px;color:var(--zacht)}
+.groot{font-size:44px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
+.bar{font-size:15px;color:var(--zacht);font-variant-numeric:tabular-nums}
+#vIn{color:var(--in)}#vUit{color:var(--uit)}
+.meter{position:relative;height:34px;background:#0b0e13;border-radius:8px;margin-top:14px;overflow:hidden}
+.meter i{position:absolute;left:0;height:50%;border-radius:0 4px 4px 0;transition:width .15s}
+#mIn{top:0;background:var(--in)}#mUit{bottom:0;background:var(--uit)}
+#mGrens{position:absolute;top:0;bottom:0;width:3px;background:var(--grens)}
+.schaal{display:flex;justify-content:space-between;font-size:13px;color:var(--zacht);margin-top:4px}
+canvas{width:100%;height:190px;display:block}
+.leg{display:flex;gap:16px;font-size:14px;color:var(--zacht);flex-wrap:wrap;margin-bottom:6px}
+.leg b{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.rij{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;min-height:48px;padding:0 18px;background:var(--lijn);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--grens);outline-offset:2px}
+button:disabled{opacity:.4}
+.hoofd{background:var(--in);color:#fff;flex:1}
+.stap{width:56px;font-size:26px;padding:0}
+#gWaarde{font-size:40px;font-weight:700;color:var(--grens);font-variant-numeric:tabular-nums;min-width:4.2ch;text-align:center}
+#opslaan{background:var(--grens);color:#1a1200}
+.klein{font-size:14px;color:var(--zacht);margin:8px 0 0}
+.melding{background:#2a1f00;color:#ffd36b;border-radius:12px;padding:12px 14px;margin-top:14px;font-size:15px}
+.melding.weg{display:none}
+.max{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end}
+.max .groot{font-size:26px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>MAP-begrenzer</h1>
+    <span id="status" class="pil">Niet verbonden</span>
+  </header>
+
+  <div id="geenBle" class="melding weg">Deze browser kan geen Bluetooth. Open deze pagina op de iPhone in de gratis app <b>Bluefy</b> (App Store). Met <b>Demo</b> kun je de schermen toch al bekijken.</div>
+
+  <div class="rij" style="margin-top:14px">
+    <button id="verbind" class="hoofd">Verbinden</button>
+    <button id="demo">Demo</button>
+  </div>
+
+  <section>
+    <div class="duo">
+      <div><div class="lbl">Sensor (in)</div><div class="groot" id="vIn">–</div><div class="bar" id="bIn">&nbsp;</div></div>
+      <div><div class="lbl">Naar ECU (uit)</div><div class="groot" id="vUit">–</div><div class="bar" id="bUit">&nbsp;</div></div>
+    </div>
+    <div class="meter"><i id="mIn" style="width:0"></i><i id="mUit" style="width:0"></i><span id="mGrens" style="left:86%"></span></div>
+    <div class="schaal"><span>0 V</span><span>2,5 V</span><span>5 V</span></div>
+  </section>
+
+  <section>
+    <div class="leg"><span><b style="background:var(--in)"></b>Sensor</span><span><b style="background:var(--uit)"></b>Naar ECU</span><span><b style="background:var(--grens)"></b>Grens</span><span>laatste 30 s</span></div>
+    <canvas id="grafiek"></canvas>
+  </section>
+
+  <section>
+    <div class="max">
+      <div><div class="lbl">Max sensor</div><div class="groot" id="maxIn" style="color:var(--in)">–</div></div>
+      <div><div class="lbl">Max naar ECU</div><div class="groot" id="maxUit" style="color:var(--uit)">–</div></div>
+      <button id="resetMax">Wissen</button>
+    </div>
+    <p class="klein" id="extra">&nbsp;</p>
+  </section>
+
+  <section>
+    <div class="lbl">Grens (hoogste spanning naar de ECU)</div>
+    <div class="rij" style="margin-top:8px">
+      <button class="stap" id="min" aria-label="Grens lager">−</button>
+      <span id="gWaarde">4,30</span>
+      <button class="stap" id="plus" aria-label="Grens hoger">+</button>
+    </div>
+    <button id="opslaan" disabled style="width:100%;margin-top:10px">Opslaan in ESP32</button>
+    <p class="klein" id="gInfo">Tussen 2,50 V en 4,45 V. De ECU gaat rond 4,55 V in noodloop; hoger dan 4,45 V weigert de ESP32 altijd.</p>
+  </section>
+
+  <p class="klein">Bar-waarden zijn een schatting (lineair: 1,80 V ≈ 0,98 bar, 4,30 V ≈ 2,30 bar absoluut).</p>
+</main>
+
+<script>
+{
+const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dc4d41';
+const LIVE    = '6e400002-b5a3-f393-e0a9-e50e24dc4d41';
+const GRENS   = '6e400003-b5a3-f393-e0a9-e50e24dc4d41';
+const G_MIN = 2.50, G_MAX = 4.45, STAP = 0.05, VENSTER = 30000;
+
+const $ = id => document.getElementById(id);
+const nl = (v, d = 2) => v.toFixed(d).replace('.', ',');
+const naarBar = v => (980 + (v - 1.8) * 528) / 1000;
+
+let apparaat = null, grensKar = null, demoTimer = null, wekLock = null;
+let grensEsp = null, grensKeuze = 4.30;
+let maxIn = 0, maxUit = 0;
+const punten = [];   // {t, in, uit, g}
+
+if (!navigator.bluetooth) $('geenBle').classList.remove('weg');
+
+function status(tekst, soort) { const s = $('status'); s.textContent = tekst; s.className = 'pil ' + (soort || ''); }
+
+function toonGrens() {
+  $('gWaarde').textContent = nl(grensKeuze);
+  const gewijzigd = grensEsp !== null && Math.abs(grensKeuze - grensEsp) > 0.004;
+  $('opslaan').disabled = !gewijzigd || !(grensKar || demoTimer);
+  $('min').disabled = grensKeuze <= G_MIN + 0.001;
+  $('plus').disabled = grensKeuze >= G_MAX - 0.001;
+}
+
+// tekst van de ESP32: in;uit;grens;piekIn;piekUit;status;i2cHerstarts
+function verwerk(tekst) {
+  const d = tekst.split(';').map(Number);
+  if (d.length < 6 || d.some(isNaN)) return;
+  const [vin, uit, g, pIn, pUit, st, i2c] = d;
+  $('vIn').textContent = nl(vin) + ' V';
+  $('vUit').textContent = nl(uit) + ' V';
+  $('bIn').textContent = '≈ ' + nl(naarBar(vin)) + ' bar';
+  $('bUit').textContent = '≈ ' + nl(naarBar(uit)) + ' bar';
+  $('mIn').style.width = Math.min(100, vin / 5 * 100) + '%';
+  $('mUit').style.width = Math.min(100, uit / 5 * 100) + '%';
+  $('mGrens').style.left = (g / 5 * 100) + '%';
+
+  if (grensEsp === null || Math.abs(g - grensEsp) > 0.004) {
+    const volgde = grensEsp === null || Math.abs(grensKeuze - grensEsp) < 0.004;
+    grensEsp = g;
+    if (volgde) grensKeuze = g;
+    toonGrens();
+  }
+
+  maxIn = Math.max(maxIn, pIn); maxUit = Math.max(maxUit, pUit);
+  $('maxIn').textContent = nl(maxIn) + ' V';
+  $('maxUit').textContent = nl(maxUit) + ' V';
+  $('extra').textContent = 'Max sensor ≈ ' + nl(naarBar(maxIn)) + ' bar' + (i2c ? ' · I2C-herstarts: ' + i2c : '');
+
+  if (st & 1) status('Kabelbreuk!', 'fout');
+  else if (st & 2) status('Begrenzing actief', 'op');
+  else status(demoTimer ? 'Demo' : 'Verbonden', 'ok');
+
+  const nu = Date.now();
+  punten.push({ t: nu, in: pIn, uit: pUit, g });
+  while (punten.length && punten[0].t < nu - VENSTER) punten.shift();
+  teken();
+}
+
+function teken() {
+  const c = $('grafiek'), w = c.clientWidth, h = c.clientHeight, r = devicePixelRatio || 1;
+  if (c.width !== w * r) { c.width = w * r; c.height = h * r; }
+  const x = c.getContext('2d');
+  x.setTransform(r, 0, 0, r, 0, 0);
+  x.clearRect(0, 0, w, h);
+  const yv = v => h - 6 - (v / 5) * (h - 12);
+  x.strokeStyle = '#262d38'; x.lineWidth = 1; x.fillStyle = '#8a95a5'; x.font = '12px system-ui';
+  for (let v = 1; v <= 5; v++) { x.beginPath(); x.moveTo(0, yv(v)); x.lineTo(w, yv(v)); x.stroke(); x.fillText(v + ' V', 4, yv(v) + 13); }
+  if (!punten.length) return;
+  const nu = Date.now(), xt = t => w - (nu - t) / VENSTER * w;
+  const lijn = (k, kleur, breed, streep) => {
+    x.strokeStyle = kleur; x.lineWidth = breed; x.setLineDash(streep || []);
+    x.beginPath(); punten.forEach((p, i) => i ? x.lineTo(xt(p.t), yv(p[k])) : x.moveTo(xt(p.t), yv(p[k]))); x.stroke();
+  };
+  lijn('g', '#ffb400', 1.5, [6, 5]);
+  lijn('in', '#0a8cff', 2.5);
+  lijn('uit', '#00c46a', 2.5);
+  x.setLineDash([]);
+}
+new ResizeObserver(teken).observe($('grafiek'));
+
+async function houdScherm() { try { wekLock = await navigator.wakeLock?.request('screen'); } catch (e) {} }
+
+async function verbind() {
+  if (!navigator.bluetooth) { $('geenBle').classList.remove('weg'); return; }
+  stopDemo();
+  try {
+    status('Zoeken…');
+    apparaat = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
+    apparaat.addEventListener('gattserverdisconnected', verloren);
+    await koppel();
+  } catch (e) {
+    status('Niet verbonden');
+    console.log(e);
+  }
+}
+
+async function koppel() {
+  status('Verbinden…');
+  const server = await apparaat.gatt.connect();
+  const dienst = await server.getPrimaryService(SERVICE);
+  const live = await dienst.getCharacteristic(LIVE);
+  grensKar = await dienst.getCharacteristic(GRENS);
+  const dec = new TextDecoder();
+  live.addEventListener('characteristicvaluechanged', e => verwerk(dec.decode(e.target.value)));
+  await live.startNotifications();
+  grensEsp = parseFloat(dec.decode(await grensKar.readValue())); grensKeuze = grensEsp;
+  toonGrens();
+  $('verbind').textContent = 'Verbreken';
+  status('Verbonden', 'ok');
+  houdScherm();
+}
+
+async function verloren() {
+  grensKar = null; toonGrens();
+  $('verbind').textContent = 'Verbinden';
+  status('Verbinding kwijt, opnieuw…', 'fout');
+  for (let i = 0; i < 5 && apparaat; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    try { await koppel(); return; } catch (e) {}
+  }
+  status('Niet verbonden');
+}
+
+async function opslaan() {
+  const tekst = grensKeuze.toFixed(2);
+  if (demoTimer) { grensEsp = grensKeuze; toonGrens(); $('gInfo').textContent = 'Demo: grens ' + nl(grensKeuze) + ' V ingesteld.'; return; }
+  if (!grensKar) return;
+  $('opslaan').disabled = true;
+  try {
+    await grensKar.writeValue(new TextEncoder().encode(tekst));
+    const terug = parseFloat(new TextDecoder().decode(await grensKar.readValue()));
+    grensEsp = terug;
+    $('gInfo').textContent = Math.abs(terug - grensKeuze) < 0.004
+      ? 'Opgeslagen: grens is nu ' + nl(terug) + ' V (blijft bewaard na contact uit).'
+      : 'Geweigerd door de ESP32, grens blijft ' + nl(terug) + ' V.';
+    grensKeuze = terug;
+  } catch (e) { $('gInfo').textContent = 'Opslaan mislukt: ' + e.message; }
+  toonGrens();
+}
+
+// ===== Demo: nep-data om de schermen te bekijken zonder auto =====
+function startDemo() {
+  if (demoTimer) { stopDemo(); return; }
+  if (apparaat?.gatt?.connected) { const a = apparaat; apparaat = null; a.gatt.disconnect(); }
+  grensEsp = null; let t = 0;
+  $('demo').textContent = 'Stop demo';
+  demoTimer = setInterval(() => {
+    t += 0.2;
+    const g = grensEsp ?? 4.30;
+    const vin = Math.max(1.8, 1.9 + 2.9 * Math.max(0, Math.sin(t / 3)) ** 2 + 0.05 * Math.random());
+    const uit = Math.min(vin, g);
+    verwerk([vin, uit, g, vin, uit, vin > g ? 2 : 0, 0].map(v => v.toFixed(3)).join(';'));
+  }, 200);
+}
+function stopDemo() {
+  if (!demoTimer) return;
+  clearInterval(demoTimer); demoTimer = null;
+  $('demo').textContent = 'Demo'; status('Niet verbonden'); toonGrens();
+}
+
+$('verbind').addEventListener('click', () => {
+  if (apparaat?.gatt?.connected) { const a = apparaat; apparaat = null; a.gatt.disconnect(); status('Niet verbonden'); $('verbind').textContent = 'Verbinden'; }
+  else verbind();
+});
+$('demo').addEventListener('click', startDemo);
+$('min').addEventListener('click', () => { grensKeuze = Math.max(G_MIN, Math.round((grensKeuze - STAP) * 100) / 100); toonGrens(); });
+$('plus').addEventListener('click', () => { grensKeuze = Math.min(G_MAX, Math.round((grensKeuze + STAP) * 100) / 100); toonGrens(); });
+$('opslaan').addEventListener('click', opslaan);
+$('resetMax').addEventListener('click', () => { maxIn = 0; maxUit = 0; $('maxIn').textContent = '–'; $('maxUit').textContent = '–'; $('extra').innerHTML = '&nbsp;'; });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (grensKar || demoTimer)) houdScherm(); });
+toonGrens();
+}
+</script>
+</body>
+</html>
